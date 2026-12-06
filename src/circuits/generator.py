@@ -1,162 +1,439 @@
-import json
+import os
 import random
-from pathlib import Path
 
 from .circuit import Circuit, Component
 from .renderer import CircuitRenderer
 
 
-OUTPUT_DIR = Path("data/generated/circuits")
+OUTPUT_DIR = "data/generated/circuits"
 
 
-def create_circuit(seed=0):
+def add_component(circuit, label, ctype, value, x, y):
+    circuit.add_component(
+        Component(
+            id=label,
+            type=ctype,
+            label=label,
+            value=value,
+            x=x,
+            y=y,
+        )
+    )
 
-    rng = random.Random(seed)
 
-    circuit = Circuit(width=1400, height=900)
+def wire(circuit, *points):
+    for i in range(len(points) - 1):
+        x1, y1 = points[i]
+        x2, y2 = points[i + 1]
+        circuit.add_wire(x1, y1, x2, y2)
 
-    switch_state = rng.choice(["open", "closed"])
 
-    battery = rng.choice([9, 12, 18, 24])
+def base_circuit(title, seed):
+    return Circuit(
+        width=1400,
+        height=900,
+        metadata={
+            "title": title,
+            "seed": seed,
+            "junctions": [],
+            "loop_count": 0,
+            "topology": "",
+            "switch_label": None,
+            "switch_state": None,
+        },
+    )
 
-    r1 = rng.choice([100, 220, 330, 470])
-    r2 = rng.choice([220, 330, 470, 680])
-    r3 = rng.choice([330, 470, 680, 1000])
-    r4 = rng.choice([100, 220, 330])
 
-    circuit.metadata = {
-        "title": f"CONTROL CIRCUIT / VARIANT {seed + 1:02d}",
-        "switch_state": switch_state,
-        "battery_voltage": f"{battery}V",
-        "topology": "mixed_series_parallel",
-        "junctions": [
-            (470, 250),
-            (470, 500),
-            (930, 250),
-            (930, 500),
-        ],
+def values(seed):
+    random.seed(seed)
+
+    return {
+        "voltage": random.choice(["9V", "12V", "15V", "18V", "24V"]),
+        "r1": random.choice(["4Ω", "6Ω", "8Ω", "10Ω", "12Ω"]),
+        "r2": random.choice(["5Ω", "7Ω", "15Ω", "20Ω", "25Ω"]),
+        "r3": random.choice(["3Ω", "9Ω", "11Ω", "18Ω", "30Ω"]),
+        "r4": random.choice(["2Ω", "14Ω", "16Ω", "22Ω", "40Ω"]),
+        "cap": random.choice(["10µF", "22µF", "47µF", "100µF"]),
     }
 
-    # Main components
 
-    circuit.add_component(
-        Component("B1", "battery", "B1", f"{battery}V", 130, 380)
-    )
+# =========================================================
+# 1. THREE-LOOP LADDER
+# =========================================================
 
-    circuit.add_component(
-        Component("S1", "switch", "S1", switch_state, 260, 380)
-    )
+def topology_1(seed):
+    v = values(seed)
+    c = base_circuit("THREE-LOOP LADDER", seed)
 
-    circuit.add_component(
-        Component("R1", "resistor", "R1", f"{r1}Ω", 390, 380)
-    )
+    c.metadata["topology"] = "three_loop_ladder"
+    c.metadata["loop_count"] = 3
 
-    circuit.add_component(
-        Component("R2", "resistor", "R2", f"{r2}Ω", 600, 250)
-    )
+    # Components
+    add_component(c, "A", "battery", v["voltage"], 120, 450)
+    add_component(c, "B", "switch", "", 260, 250)
 
-    circuit.add_component(
-        Component("R3", "resistor", "R3", f"{r3}Ω", 600, 500)
-    )
+    add_component(c, "C", "resistor", v["r1"], 400, 250)
+    add_component(c, "D", "resistor", v["r2"], 700, 250)
 
-    circuit.add_component(
-        Component("D1", "diode", "D1", "1N4148", 820, 250)
-    )
+    add_component(c, "E", "resistor", v["r3"], 400, 450)
+    add_component(c, "F", "capacitor", v["cap"], 700, 450)
 
-    circuit.add_component(
-        Component("LED1", "led", "LED1", "RED", 820, 500)
-    )
+    add_component(c, "G", "resistor", v["r4"], 400, 650)
+    add_component(c, "H", "diode", "", 700, 650)
 
-    circuit.add_component(
-        Component("C1", "capacitor", "C1", "100uF", 1040, 250)
-    )
+    # TOP rail
+    wire(c, (120, 250), (230, 250))
+    wire(c, (290, 250), (355, 250))
+    wire(c, (445, 250), (655, 250))
+    wire(c, (745, 250), (900, 250))
 
-    circuit.add_component(
-        Component("R4", "resistor", "R4", f"{r4}Ω", 1040, 500)
-    )
+    # MIDDLE rail
+    wire(c, (120, 450), (355, 450))
+    wire(c, (445, 450), (692, 450))
+    wire(c, (708, 450), (900, 450))
 
-    circuit.add_component(
-        Component("S2", "switch", "S2", "control", 1170, 380)
-    )
+    # BOTTOM rail
+    wire(c, (120, 650), (355, 650))
+    wire(c, (445, 650), (655, 650))
+    wire(c, (745, 650), (900, 650))
 
-    circuit.add_component(
-        Component("GND", "ground", "GND", "", 1170, 650)
-    )
+    # Left battery vertical connection
+    wire(c, (120, 250), (120, 415))
+    wire(c, (120, 485), (120, 650))
 
-    # Main line
-    circuit.add_wire(148, 380, 230, 380)
-    circuit.add_wire(290, 380, 345, 380)
-    circuit.add_wire(435, 380, 470, 380)
+    # Right return
+    wire(c, (900, 250), (900, 650))
 
-    # First split
-    circuit.add_wire(470, 380, 470, 250)
-    circuit.add_wire(470, 380, 470, 500)
+    c.metadata["junctions"] = [
+        (120, 250),
+        (120, 450),
+        (120, 650),
+        (900, 250),
+        (900, 450),
+        (900, 650),
+    ]
 
-    # Upper branch
-    circuit.add_wire(470, 250, 555, 250)
-    circuit.add_wire(645, 250, 775, 250)
-    circuit.add_wire(865, 250, 995, 250)
+    c.metadata["switch_label"] = "B"
+    c.metadata["switch_state"] = "closed"
 
-    # Lower branch
-    circuit.add_wire(470, 500, 555, 500)
-    circuit.add_wire(645, 500, 775, 500)
-    circuit.add_wire(865, 500, 995, 500)
-
-    # Join
-    circuit.add_wire(1085, 250, 1120, 250)
-    circuit.add_wire(1120, 250, 1120, 380)
-
-    circuit.add_wire(1085, 500, 1120, 500)
-    circuit.add_wire(1120, 500, 1120, 380)
-
-    # Switch 2
-    circuit.add_wire(1120, 380, 1140, 380)
-    circuit.add_wire(1200, 380, 1260, 380)
-
-    # Return path
-    circuit.add_wire(1260, 380, 1260, 650)
-    circuit.add_wire(1260, 650, 1170, 650)
-
-    # Ground
-    circuit.add_wire(1170, 650, 1170, 670)
-
-    # Return to battery
-    circuit.add_wire(1170, 650, 130, 650)
-    circuit.add_wire(130, 650, 130, 415)
-
-    return circuit
+    return c
 
 
-def generate_task(index, seed=None):
+# =========================================================
+# 2. TWO-LOOP SHARED BRANCH
+# =========================================================
 
-    if seed is None:
-        seed = index
+def topology_2(seed):
+    v = values(seed)
+    c = base_circuit("TWO-LOOP SHARED BRANCH", seed)
 
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    c.metadata["topology"] = "two_loop_shared_branch"
+    c.metadata["loop_count"] = 2
 
-    circuit = create_circuit(seed)
+    add_component(c, "A", "battery", v["voltage"], 120, 450)
+    add_component(c, "B", "switch", "", 260, 250)
 
-    image_path = OUTPUT_DIR / f"circuit_{index}.png"
-    json_path = OUTPUT_DIR / f"circuit_{index}.json"
+    add_component(c, "C", "resistor", v["r1"], 420, 250)
+    add_component(c, "D", "resistor", v["r2"], 800, 250)
 
-    CircuitRenderer(
-        width=circuit.width,
-        height=circuit.height,
-    ).render(circuit, image_path)
+    add_component(c, "E", "resistor", v["r3"], 420, 650)
+    add_component(c, "F", "capacitor", v["cap"], 800, 650)
 
-    data = circuit.ground_truth()
+    # Shared horizontal branch
+    add_component(c, "G", "resistor", v["r4"], 600, 450)
 
-    data["metadata"] = circuit.metadata
+    # TOP
+    wire(c, (120, 250), (230, 250))
+    wire(c, (290, 250), (375, 250))
+    wire(c, (465, 250), (755, 250))
+    wire(c, (845, 250), (1000, 250))
 
-    with open(json_path, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2)
+    # BOTTOM
+    wire(c, (120, 650), (375, 650))
+    wire(c, (465, 650), (755, 650))
+    wire(c, (845, 650), (1000, 650))
 
-    return image_path, json_path
+    # Battery
+    wire(c, (120, 250), (120, 415))
+    wire(c, (120, 485), (120, 650))
+
+    # Right side
+    wire(c, (1000, 250), (1000, 650))
+
+    # Shared branch
+    wire(c, (510, 450), (510, 250))
+    wire(c, (510, 450), (555, 450))
+    wire(c, (645, 450), (690, 450))
+    wire(c, (690, 450), (690, 650))
+
+    c.metadata["junctions"] = [
+        (120, 250),
+        (120, 650),
+        (510, 250),
+        (510, 450),
+        (690, 450),
+        (690, 650),
+        (1000, 250),
+        (1000, 650),
+    ]
+
+    c.metadata["shared_component"] = "G"
+    c.metadata["switch_label"] = "B"
+    c.metadata["switch_state"] = "open"
+
+    return c
+
+
+# =========================================================
+# 3. BRIDGE NETWORK
+# =========================================================
+
+def topology_3(seed):
+    v = values(seed)
+    c = base_circuit("BRIDGE NETWORK", seed)
+
+    c.metadata["topology"] = "bridge"
+    c.metadata["loop_count"] = 3
+
+    add_component(c, "A", "battery", v["voltage"], 120, 450)
+
+    add_component(c, "B", "resistor", v["r1"], 350, 250)
+    add_component(c, "C", "resistor", v["r2"], 800, 250)
+
+    add_component(c, "D", "resistor", v["r3"], 350, 650)
+    add_component(c, "E", "resistor", v["r4"], 800, 650)
+
+    # CENTRAL BRIDGE
+    add_component(c, "F", "resistor", "10Ω", 575, 450)
+
+    add_component(c, "G", "switch", "", 1050, 450)
+
+    # TOP
+    wire(c, (120, 250), (305, 250))
+    wire(c, (395, 250), (755, 250))
+    wire(c, (845, 250), (1050, 250))
+
+    # BOTTOM
+    wire(c, (120, 650), (305, 650))
+    wire(c, (395, 650), (755, 650))
+    wire(c, (845, 650), (1050, 650))
+
+    # Battery
+    wire(c, (120, 250), (120, 415))
+    wire(c, (120, 485), (120, 650))
+
+    # Right side
+    wire(c, (1050, 250), (1050, 420))
+    wire(c, (1050, 480), (1050, 650))
+
+    # Bridge
+    wire(c, (395, 250), (575, 250))
+    wire(c, (575, 250), (575, 405))
+    wire(c, (575, 495), (575, 650))
+    wire(c, (575, 250), (755, 250))
+    wire(c, (575, 650), (755, 650))
+
+    # Connect switch horizontally
+    wire(c, (1050, 420), (1050, 450))
+    wire(c, (1050, 480), (1050, 650))
+
+    c.metadata["junctions"] = [
+        (120, 250),
+        (120, 650),
+        (575, 250),
+        (575, 650),
+        (1050, 250),
+        (1050, 650),
+    ]
+
+    c.metadata["bridge_component"] = "F"
+    c.metadata["switch_label"] = "G"
+    c.metadata["switch_state"] = "closed"
+
+    return c
+
+
+# =========================================================
+# 4. NESTED PARALLEL
+# =========================================================
+
+def topology_4(seed):
+    v = values(seed)
+    c = base_circuit("NESTED PARALLEL NETWORK", seed)
+
+    c.metadata["topology"] = "nested_parallel"
+    c.metadata["loop_count"] = 4
+
+    add_component(c, "A", "battery", v["voltage"], 120, 450)
+    add_component(c, "B", "switch", "", 250, 450)
+
+    add_component(c, "C", "resistor", v["r1"], 500, 200)
+    add_component(c, "D", "resistor", v["r2"], 500, 330)
+    add_component(c, "E", "capacitor", v["cap"], 500, 460)
+    add_component(c, "F", "diode", "", 500, 590)
+
+    add_component(c, "G", "resistor", v["r3"], 800, 330)
+    add_component(c, "H", "resistor", v["r4"], 800, 590)
+
+    # Input
+    wire(c, (120, 450), (220, 450))
+    wire(c, (280, 450), (350, 450))
+
+    # Left split rail
+    wire(c, (350, 200), (350, 590))
+    wire(c, (350, 200), (455, 200))
+    wire(c, (350, 330), (455, 330))
+    wire(c, (350, 460), (492, 460))
+    wire(c, (350, 590), (455, 590))
+
+    # Branch C
+    wire(c, (545, 200), (950, 200))
+
+    # Branch D + G
+    wire(c, (545, 330), (755, 330))
+    wire(c, (845, 330), (950, 330))
+
+    # Branch E
+    wire(c, (508, 460), (950, 460))
+
+    # Branch F + H
+    wire(c, (545, 590), (755, 590))
+    wire(c, (845, 590), (950, 590))
+
+    # Right return
+    wire(c, (950, 200), (950, 700))
+    wire(c, (950, 700), (350, 700))
+    wire(c, (350, 700), (350, 590))
+
+    c.metadata["junctions"] = [
+        (350, 200),
+        (350, 330),
+        (350, 460),
+        (350, 590),
+        (950, 200),
+        (950, 330),
+        (950, 460),
+        (950, 590),
+    ]
+
+    c.metadata["parallel_groups"] = [
+        ["C"],
+        ["D", "G"],
+        ["E"],
+        ["F", "H"],
+    ]
+
+    c.metadata["switch_label"] = "B"
+    c.metadata["switch_state"] = "open"
+
+    return c
+
+
+# =========================================================
+# 5. MULTI-LOOP MESH
+# =========================================================
+
+def topology_5(seed):
+    v = values(seed)
+    c = base_circuit("MULTI-LOOP MESH", seed)
+
+    c.metadata["topology"] = "multi_loop_mesh"
+    c.metadata["loop_count"] = 4
+
+    add_component(c, "A", "battery", v["voltage"], 120, 450)
+    add_component(c, "B", "switch", "", 260, 250)
+
+    add_component(c, "C", "resistor", v["r1"], 430, 250)
+    add_component(c, "D", "resistor", v["r2"], 700, 250)
+
+    add_component(c, "E", "resistor", v["r3"], 430, 450)
+    add_component(c, "F", "capacitor", v["cap"], 700, 450)
+
+    add_component(c, "G", "resistor", v["r4"], 430, 650)
+    add_component(c, "H", "diode", "", 700, 650)
+
+    add_component(c, "I", "resistor", "6Ω", 1000, 450)
+
+    # TOP
+    wire(c, (120, 250), (230, 250))
+    wire(c, (290, 250), (385, 250))
+    wire(c, (475, 250), (655, 250))
+    wire(c, (745, 250), (1000, 250))
+
+    # MIDDLE
+    wire(c, (120, 450), (385, 450))
+    wire(c, (475, 450), (655, 450))
+    wire(c, (745, 450), (955, 450))
+    wire(c, (1045, 450), (1100, 450))
+
+    # BOTTOM
+    wire(c, (120, 650), (385, 650))
+    wire(c, (475, 650), (655, 650))
+    wire(c, (745, 650), (1000, 650))
+
+    # Battery
+    wire(c, (120, 250), (120, 415))
+    wire(c, (120, 485), (120, 650))
+
+    # Right side
+    wire(c, (1000, 250), (1000, 405))
+    wire(c, (1000, 495), (1000, 650))
+
+    # Internal mesh connections
+    wire(c, (560, 250), (560, 650))
+    wire(c, (830, 250), (830, 650))
+
+    c.metadata["junctions"] = [
+        (120, 250),
+        (120, 450),
+        (120, 650),
+        (560, 250),
+        (560, 450),
+        (560, 650),
+        (830, 250),
+        (830, 450),
+        (830, 650),
+        (1000, 250),
+        (1000, 450),
+        (1000, 650),
+    ]
+
+    c.metadata["switch_label"] = "B"
+    c.metadata["switch_state"] = "closed"
+
+    return c
+
+
+BUILDERS = [
+    topology_1,
+    topology_2,
+    topology_3,
+    topology_4,
+    topology_5,
+]
+
+
+def generate_circuits(count=5):
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
+
+    renderer = CircuitRenderer()
+
+    for i in range(count):
+        circuit = BUILDERS[i](100 + i)
+
+        output_path = os.path.join(
+            OUTPUT_DIR,
+            f"circuit_{i + 1}.png"
+        )
+
+        renderer.render(circuit, output_path)
+
+        print(
+            f"[OK] circuit_{i + 1}.png | "
+            f"{circuit.metadata['topology']} | "
+            f"loops={circuit.metadata['loop_count']}"
+        )
 
 
 if __name__ == "__main__":
-
-    for i in range(5):
-        generate_task(i, i)
-
-    print("Generated 5 complex circuit tasks.")
+    generate_circuits(5)

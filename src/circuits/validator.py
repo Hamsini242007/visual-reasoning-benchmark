@@ -1,38 +1,69 @@
 class Validator:
 
     @staticmethod
-    def normalize(text):
-        return (
-            text.lower()
-            .replace(".", "")
-            .replace(",", "")
-            .strip()
-        )
+    def normalize(value):
+        if value is None:
+            return ""
 
-    @classmethod
-    def exact(cls, predicted, expected):
-        return cls.normalize(predicted) == cls.normalize(expected)
+        value = str(value).strip().lower()
 
-    @classmethod
-    def contains(cls, predicted, expected):
-        return cls.normalize(expected) in cls.normalize(predicted)
+        replacements = {
+            "open circuit": "open",
+            "closed circuit": "closed",
+            "resistors": "resistor",
+            "capacitors": "capacitor",
+            "diodes": "diode",
+        }
 
-    @classmethod
-    def validate(cls, predicted, expected):
+        for old, new in replacements.items():
+            value = value.replace(old, new)
 
-        if cls.exact(predicted, expected):
-            return {
-                "correct": True,
-                "method": "exact_match"
-            }
+        return value
 
-        if cls.contains(predicted, expected):
-            return {
-                "correct": True,
-                "method": "containment"
-            }
+    @staticmethod
+    def validate(predicted, expected):
+        p = Validator.normalize(predicted)
+        e = Validator.normalize(expected)
+
+        correct = False
+
+        if p == e:
+            correct = True
+        else:
+            try:
+                correct = float(p) == float(e)
+            except ValueError:
+                p_items = sorted(
+                    x.strip() for x in p.split(",") if x.strip()
+                )
+                e_items = sorted(
+                    x.strip() for x in e.split(",") if x.strip()
+                )
+                correct = p_items == e_items
 
         return {
-            "correct": False,
-            "method": "failed"
+            "predicted": predicted,
+            "expected": expected,
+            "correct": correct,
+        }
+
+    @staticmethod
+    def evaluate(predictions):
+        results = [
+            Validator.validate(
+                item.get("predicted"),
+                item.get("expected"),
+            )
+            for item in predictions
+        ]
+
+        total = len(results)
+        correct = sum(r["correct"] for r in results)
+
+        return {
+            "total": total,
+            "correct": correct,
+            "incorrect": total - correct,
+            "accuracy": correct / total if total else 0.0,
+            "results": results,
         }
