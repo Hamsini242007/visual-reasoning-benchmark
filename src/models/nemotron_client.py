@@ -42,11 +42,21 @@ class NemotronClient:
             model=self.model,
             messages=[
                 {
+                    "role": "system",
+                    "content": (
+                        "You are a visual reasoning evaluation model. "
+                        "Examine the provided image carefully and answer the question. "
+                        "Return only the answer as one short, complete sentence. "
+                        "Do not provide explanations, reasoning, introductions, "
+                        "or additional information. Never leave the response empty."
+                    )
+                },
+                {
                     "role": "user",
                     "content": [
                         {
                             "type": "text",
-                            "text": question + " Answer briefly and directly."
+                            "text": question
                         },
                         {
                             "type": "image_url",

@@ -29,11 +29,18 @@ class GeminiClient:
             data=image_path.read_bytes(),
             mime_type="image/png",
         )
-
+        prompt = (
+            "Examine the image carefully and answer the question. "
+            "Return only the answer as one short, complete sentence. "
+            "Do not include explanations, reasoning, introductions, "
+            "or additional information.\n\n"
+            f"Question: {question}"
+        )
         response = self.client.models.generate_content(
             model=self.model,
             contents=[
                 image,
+                prompt,
                 question + " Answer briefly and directly."
             ],
         )
