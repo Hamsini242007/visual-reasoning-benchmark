@@ -1,0 +1,176 @@
+# Visual Task Factory — NavaHanana
+
+An automated visual reasoning benchmark that generates synthetic electrical circuit diagrams, creates visual questions with independently verified ground-truth answers, and evaluates multimodal AI models.
+
+## 1. Problem Statement
+
+Multimodal AI models can interpret images, but their ability to understand technical diagrams needs systematic evaluation.
+
+Visual Task Factory addresses this by generating synthetic electrical circuits and testing models on component identification, circuit topology, and visual counting.
+
+## 2. System Architecture
+
+The pipeline consists of five stages:
+
+1. **Circuit Generation:** Programmatically generates synthetic electrical circuit diagrams using controlled parameters and seeds.
+2. **Question Generation:** Creates visual questions from the generated circuit.
+3. **Ground-Truth Generation:** Derives expected answers from the circuit-generation data and solver logic, independently of the evaluated models.
+4. **Model Evaluation:** Sends the generated image and question to multimodal AI models.
+5. **Automatic Verification:** Compares model responses with ground-truth answers and generates evaluation reports.
+
+## 3. Models Evaluated
+
+- Google Gemini 3.1 Flash-Lite
+- NVIDIA Nemotron 3.5 Super VL through OpenRouter
+
+The evaluated models receive the circuit image and question. They do not receive the ground-truth answers.
+
+## 4. Evaluation Categories
+
+- Component State
+- Circuit Topology
+- Visual Counting
+
+## 5. Preliminary Evaluation Results
+
+The initial evaluation used 5 generated circuits, 4 questions per circuit, and 2 multimodal models.
+
+| Metric | Gemini | Nemotron |
+|---|---:|---:|
+| Total questions | 20 | 20 |
+| Responses received | 20 | 7 |
+| Empty responses | 0 | 13 |
+| Correct responses | 20 | 7 |
+| Accuracy on received responses | 100% | 100% |
+| End-to-end success rate | 100% | 35% |
+
+**Important:** Nemotron's 13 empty responses are treated as unavailable responses, not incorrect visual reasoning answers. The reason for these empty responses has not yet been established.
+
+These are preliminary results from a small synthetic benchmark, not a general claim about either model.
+
+## 6. Generated Evaluation Reports
+
+The pipeline produces:
+
+- `evaluation_results.json` — individual questions, predictions, ground truth and correctness.
+- `accuracy_report.json` — accuracy grouped by model and question category.
+- `accuracy_report.csv` — spreadsheet-friendly accuracy results.
+- `reliability_report.json` — response rate, empty responses, accuracy on received responses and end-to-end success rate.
+
+## 7. Project Structure
+
+```text
+visual-reasoning-benchmark/
+│
+├── src/
+│   ├── circuits/
+│   │   ├── circuit.py
+│   │   ├── generator.py
+│   │   ├── questions.py
+│   │   ├── renderer.py
+│   │   ├── solver.py
+│   │   └── validator.py
+│   │
+│   ├── models/
+│   │   ├── gemini_client.py
+│   │   └── nemotron_client.py
+│   │
+│   └── evaluation/
+│       ├── evaluator.py
+│       └── reliability_report.py
+│
+├── tests/
+│   ├── test_question_generation.py
+│   ├── test_gemini.py
+│   └── test_nemotron.py
+│
+├── data/
+│   ├── generated/
+│   │   └── circuits/
+│   └── results/
+│       ├── evaluation_results.json
+│       ├── accuracy_report.json
+│       ├── accuracy_report.csv
+│       ├── reliability_report.json
+│       └── responses.json
+│
+├── .env
+├── .gitignore
+└── README.md
+```
+
+**Directory descriptions:**
+
+- `src/circuits/` — Synthetic circuit creation, rendering, question generation and ground-truth logic.
+- `src/models/` — Gemini and Nemotron API integrations.
+- `src/evaluation/` — Automated answer verification, accuracy calculation and reliability reporting.
+- `tests/` — Question-generation verification and individual model API smoke tests.
+- `data/generated/` — Generated circuit images and their associated data.
+- `data/results/` — Model responses and evaluation reports.
+## 8. Setup
+
+Requirements: Python 3.10 or newer.
+
+Install dependencies:
+
+```bash
+pip install google-genai openai python-dotenv
+```
+
+Create a `.env` file in the project root:
+
+```env
+GEMINI_API_KEY=your_gemini_api_key
+OPENROUTER_API_KEY=your_openrouter_api_key
+```
+
+Do not commit API keys.
+
+## 9. Running the Pipeline
+
+Generate circuit tasks using the circuit generator:
+
+```bash
+python -m src.circuits.generator
+```
+
+Run the evaluation:
+
+```bash
+python -m src.evaluation.evaluator
+```
+
+Generate the reliability report:
+
+```bash
+python -m src.evaluation.reliability_report
+```
+
+The evaluator caches model responses to avoid unnecessary API requests when rerunning evaluations.
+
+## 10. Validation
+
+Question-generation verification:
+
+```bash
+python tests/test_question_generation.py
+```
+
+Answer-matching checks should cover complete-sentence answers, numeric answers, and component-label boundaries.
+
+Ground-truth answers are derived from the synthetic generation process rather than generated by the models under evaluation.
+
+## 11. Limitations and Future Work
+
+- Expand the number of generated circuits and visual variations.
+- Add more question types and difficulty levels.
+- Investigate empty responses from Nemotron.
+- Improve category-specific answer verification.
+- Expand validation with more test cases and independent circuit-topology checks.
+- Evaluate additional multimodal models.
+
+## 12. Team
+
+**NavaHanana**
+
+Innodata AI Hackathon 2026 — Visual Task Factory
